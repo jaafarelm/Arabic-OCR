@@ -1,7 +1,9 @@
 # ✒️ Arabic Handwritten Character Recognizer
 
+[![tests](https://github.com/jaafarelm/Arabic-OCR/actions/workflows/tests.yml/badge.svg)](https://github.com/jaafarelm/Arabic-OCR/actions/workflows/tests.yml)
+
 A ResNet-style CNN that recognises handwritten Arabic characters, trained on
-**70,910 samples** across **46 letter classes**, reaching **92.1% accuracy** on a
+**70,910 samples** across **46 classes**, reaching **92.1% accuracy** on a
 held-out test set.
 
 **[▶️ Try the live demo](https://arabic-ocr-gfhz9meqcgp7dkwqtbsbgc.streamlit.app)** —
@@ -16,7 +18,7 @@ draw a character and the model predicts it.
 | Test accuracy | **0.9205** |
 | Test loss | 0.2380 |
 | Train / Val accuracy | 0.924 / 0.928 |
-| Classes | 46 base letters + digits |
+| Classes | 46: 36 letter classes (including hamza and lam-alif variants) and 10 digits |
 | Training samples | 56,727 (of 70,910 total) |
 
 Evaluated once on a stratified held-out test set that was never used for
@@ -113,6 +115,15 @@ images:
   until fixed. Unnoticed, this would have silently corrupted training.
 - **Inverted** — white ink on black, where HMBD is black on white.
 
+### Credits and licences
+
+Neither dataset is stored in this repository; download them from their sources.
+
+- **HMBD v1**: Balaha, H.M., Ali, H.A., Saraya, M. and Badawy, M. (2021). A new Arabic handwritten character recognition deep learning system (AHCR-DLS). *Neural Computing and Applications*, 33, 6325–6367. https://doi.org/10.1007/s00521-020-05397-2. Licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (non-commercial, share-alike).
+- **AHCD**: El-Sawy, A., Loey, M. and El-Bakry, H. (2017). Arabic Handwritten Characters Recognition using Convolutional Neural Network. *WSEAS Transactions on Computer Research*, 5. No licence is stated on the author's page; see the Kaggle listing for its terms.
+
+Because HMBD is non-commercial and share-alike, the trained weights in `models/` are shared for research and portfolio purposes only, under the same CC BY-NC-SA 4.0 terms. The code is separate from the data and its licence.
+
 ---
 
 ## Setup
@@ -150,6 +161,22 @@ milliseconds on CPU, so a CUDA image would add several gigabytes for no benefit.
 
 ---
 
+## Tests
+
+```bash
+pip install pytest
+pytest -q
+```
+
+The tests run automatically on every push (see the badge above). They need no dataset and no GPU, and they check the parts that went wrong before:
+
+- labels come from folder names, and a stray `.ipynb_checkpoints` folder can never become a class;
+- positional forms collapse into one class per letter;
+- the hardcoded class names stay in the order `build_dataset.py` assigns, and every AHCD letter maps to a real class;
+- preprocessing returns the right shape and range, flips light-on-dark input, and enlarges a small letter on a big canvas.
+
+---
+
 ## Structure
 
 ```
@@ -160,9 +187,13 @@ src/
   model.py           # ResNet-style CNN
   train.py           # training loop, augmentation, early stopping
   predict.py         # load model, predict, top-k with letter names
-  label_map.py       # class id → letter name, read from the cache
+  label_map.py       # class id → letter name (hardcoded for deployment; order checked by tests)
 app/
-  streamlit_app.py   # drawing-canvas demo
+  streamlit_app.py   # demo: draw a character (plus an upload tab for testing)
+tests/
+  test_build_dataset.py, test_label_map.py, test_preprocess.py
+.github/workflows/
+  tests.yml          # runs the tests on every push
 ```
 
 `preprocess.py` is deliberately shared: if training and inference transform
@@ -185,12 +216,13 @@ samples from the same writer may appear in both train and test. Reported
 accuracy may therefore be slightly optimistic. This is a property of the source
 data, not a choice.
 
-**Drawing only, no photo upload.** Photo upload was implemented and then
-deliberately removed. On a canvas the background and ink are controlled, so
-input closely matches training data. Phone photos bring paper texture and uneven
-lighting, which after downscaling leave a washed-out grey blob the model cannot
-read. Rather than ship a path that fails, the demo keeps the one that works.
-Adaptive (Otsu) thresholding would be the fix.
+**Drawing is the reliable input; photo upload is for testing only.** On a
+canvas the background and ink are controlled, so input closely matches training
+data. Phone photos bring paper texture and uneven lighting, which after
+downscaling can leave a washed-out grey blob the model reads poorly. Upload was
+removed for that reason, then restored as a clearly labelled testing tab that
+works best with clean, high-contrast, tightly cropped images. Adaptive (Otsu)
+thresholding is the fix that would make it dependable.
 
 **Positional forms are not distinguished.** A deliberate trade: they are not
 separable from an isolated glyph, so the task was reframed to one that is
@@ -202,7 +234,7 @@ well-posed.
 
 - Higher input resolution (48×48 / 64×64) to preserve diacritic dots
 - Learning-rate scheduling to smooth late-training validation spikes
-- Adaptive thresholding to restore photo upload
+- Adaptive thresholding so photo upload works on ordinary phone photos
 - Confusion-matrix analysis to quantify the confusable clusters
 - Longer term: line-level recognition (CNN → BiLSTM → CTC) for connected script
 
